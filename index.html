@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boat tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+  :root {
+    --ink: #10283b;
+    --muted: #5d7385;
+    --line: #dde5ea;
+    --panel: #ffffff;
+    --sea: #cfe2ec;
+    --land: #f3efe4;
+    --shore: #b9c6ba;
+    --track: #14405f;
+    --boat: #e8590c;
+    --ok: #1f7a4d;
+    --warn: #a15c00;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    display: flex;
+  }
+  #panel {
+    width: 320px; flex: none;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    display: flex; flex-direction: column;
+    min-height: 0;
+  }
+  #map { flex: 1; min-width: 0; background: var(--sea); }
+
+  header { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; line-height: 1.2; margin: 0 0 6px; font-weight: 650; }
+  .status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: #e6f3ec; color: var(--ok);
+  }
+  .pill.stale { background: #fbefd9; color: var(--warn); }
+
+  dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; border-bottom: 1px solid var(--line); }
+  dl > div { padding: 10px 16px; border-top: 1px solid var(--line); }
+  dl > div:nth-child(-n+2) { border-top: 0; }
+  dl > div:nth-child(odd) { border-right: 1px solid var(--line); }
+  dl > div.wide { grid-column: 1 / -1; border-right: 0; }
+  dt { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  dd small { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  .actions { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  button {
+    font: inherit; font-weight: 600; color: var(--ink);
+    background: #fff; border: 1px solid #b8c6d0; border-radius: 6px;
+    padding: 6px 12px; cursor: pointer; flex: 1;
+  }
+  button:hover { background: #f2f6f8; }
+  button:focus-visible, .log button:focus-visible { outline: 2px solid var(--boat); outline-offset: 1px; }
+
+  .log { flex: 1; overflow-y: auto; min-height: 0; }
+  .log h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0; padding: 12px 16px 4px; font-weight: 600; }
+  .log ol { list-style: none; margin: 0; padding: 0; }
+  .log button {
+    display: block; width: 100%; text-align: left; border: 0; border-radius: 0;
+    border-bottom: 1px solid var(--line); padding: 10px 16px; font-weight: 400;
+  }
+  .log .title { font-weight: 600; }
+  .log .when { color: var(--muted); font-size: 12px; }
+  .log .text { margin-top: 2px; overflow-wrap: anywhere; }
+
+  footer { padding: 8px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+  footer a { color: inherit; }
+
+  .boat-icon svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+  .leaflet-container { font: inherit; }
+  .leaflet-popup-content { margin: 10px 12px; font-size: 13px; line-height: 1.45; }
+
+  @media (max-width: 720px) {
+    body { flex-direction: column-reverse; }
+    #panel { width: auto; border-right: 0; border-top: 1px solid var(--line); max-height: 55%; overflow-y: auto; }
+    .log { overflow: visible; flex: none; }
+    #map { min-height: 45%; }
+    header { padding: 10px 16px; }
+    dl > div { padding: 6px 16px; }
+  }
+</style>
+</head>
+<body>
+<aside id="panel">
+  <header>
+    <h1 id="name">Loading…</h1>
+    <div class="status"><span class="pill" id="pill" hidden></span><span id="updated"></span></div>
+  </header>
+  <dl>
+    <div><dt>Speed</dt><dd id="speed">–</dd></div>
+    <div><dt>Course</dt><dd id="course">–</dd></div>
+    <div><dt>Wind</dt><dd id="wind">–</dd></div>
+    <div><dt>Gust</dt><dd id="gust">–</dd></div>
+    <div class="wide"><dt>Position</dt><dd id="pos">–</dd></div>
+    <div><dt>Last 24 h</dt><dd id="run24">–</dd></div>
+    <div><dt>Total logged</dt><dd id="total">–</dd></div>
+  </dl>
+  <div class="actions">
+    <button id="btnBoat" type="button">Show boat</button>
+    <button id="btnTrip" type="button">Whole trip</button>
+  </div>
+  <div class="log" id="log" hidden>
+    <h2>Logbook</h2>
+    <ol id="posts"></ol>
+  </div>
+  <footer id="source">Fetching track…</footer>
+</aside>
+<div id="map" role="application" aria-label="Map of the boat's track"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ?boat=<PredictWind tracking name> switches boat; only the default is mirrored.
+  var BOAT = (new URLSearchParams(location.search).get('boat') || 'honuiti').replace(/[^\w-]/g, '');
+  var LIVE = 'https://cdn.predictwind.com/tracking/';
+  var REFRESH_MS = 5 * 60 * 1000;
+  var NM = 1852;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var css = getComputedStyle(document.documentElement);
+  var colour = function (name) { return css.getPropertyValue(name).trim(); };
+
+  // ---------- map ----------
+  var map = L.map('map', { zoomControl: true, worldCopyJump: true, attributionControl: true }).setView([35, -10], 4);
+  map.attributionControl.setPrefix(false);
+
+  // Bundled coastline sits under the tiles, so the map still reads if the
+  // tile server is blocked on the viewer's network.
+  map.createPane('land').style.zIndex = 150;
+  fetch('data/land.json').then(function (r) { return r.json(); }).then(function (geo) {
+    L.geoJSON(geo, {
+      pane: 'land', interactive: false,
+      style: { color: colour('--shore'), weight: 1, fillColor: colour('--land'), fillOpacity: 1 }
+    }).addTo(map);
+  }).catch(function () {});
+
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · PredictWind'
+  }).addTo(map);
+
+  var trackLine = L.polyline([], { color: colour('--track'), weight: 2.5, opacity: 0.9 }).addTo(map);
+  var postLayer = L.layerGroup().addTo(map);
+  var boatMarker = null;
+  var route = [];
+  var firstDraw = true;
+
+  // ---------- helpers ----------
+  function fetchJson(url, ms) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, ms || 15000);
+    return fetch(url, { signal: ctl.signal }).then(function (r) {
+      if (!r.ok) throw new Error(url + ' → ' + r.status);
+      return r.json();
+    }).finally(function () { clearTimeout(timer); });
+  }
+
+  function haversine(a, b) {
+    var R = 6371008.8, rad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function dm(value, pos, neg) {
+    var abs = Math.abs(value), deg = Math.floor(abs), min = (abs - deg) * 60;
+    if (min.toFixed(3) === '60.000') { deg += 1; min = 0; }
+    return deg + '° ' + min.toFixed(3).padStart(6, '0') + "′ " + (value >= 0 ? pos : neg);
+  }
+  function fmtPos(p) { return dm(p.lat, 'N', 'S') + '   ' + dm(p.lon, 'E', 'W'); }
+
+  var POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  function compass(deg) { return POINTS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16]; }
+
+  var dateFmt = new Intl.DateTimeFormat('en-IE', {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+  });
+  function fmtTime(sec) { return dateFmt.format(new Date(sec * 1000)).replace(',', ''); }
+
+  function ago(sec) {
+    var s = Math.max(0, Date.now() / 1000 - sec);
+    if (s < 90) return 'just now';
+    if (s < 5400) return Math.round(s / 60) + ' min ago';
+    if (s < 172800) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' days ago';
+  }
+
+  function num(v, digits) { return typeof v === 'number' && isFinite(v) ? v.toFixed(digits) : null; }
+
+  function setValue(id, value, unit) {
+    var el = $(id);
+    el.textContent = value === null ? '–' : value;
+    if (value !== null && unit) {
+      var small = document.createElement('small');
+      small.textContent = ' ' + unit;
+      el.appendChild(small);
+    }
+  }
+
+  // Index of the route point closest in time to `sec` (route is time-ordered).
+  function indexAtTime(sec) {
+    var lo = 0, hi = route.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (route[mid].t < sec) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0 && Math.abs(route[lo - 1].t - sec) < Math.abs(route[lo].t - sec)) lo--;
+    return lo;
+  }
+
+  function pointSummary(pt) {
+    var box = document.createElement('div');
+    var lines = [
+      fmtTime(pt.t),
+      fmtPos(pt.p),
+      (num(pt.bsp, 1) || '–') + ' kn, course ' + (num(pt.bearing, 0) || '–') + '°'
+    ];
+    lines.forEach(function (line, i) {
+      var row = document.createElement('div');
+      if (i === 0) row.style.fontWeight = '600';
+      row.textContent = line;
+      box.appendChild(row);
+    });
+    return box;
+  }
+
+  function boatIcon(bearing) {
+    return L.divIcon({
+      className: 'boat-icon', iconSize: [28, 28], iconAnchor: [14, 14],
+      html: '<svg width="28" height="28" viewBox="0 0 28 28" style="transform:rotate(' + (Number(bearing) || 0) + 'deg)">' +
+            '<path d="M14 2 L22 24 L14 19 L6 24 Z" fill="' + colour('--boat') + '" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>'
+    });
+  }
+
+  // ---------- render ----------
+  function renderTrack(data, name) {
+    route = (data.route || []).filter(function (pt) {
+      return pt && pt.p && isFinite(pt.p.lat) && isFinite(pt.p.lon) && isFinite(pt.t);
+    });
+    if (!route.length) throw new Error('Track is empty');
+    var last = route[route.length - 1];
+
+    document.title = name + ' · tracker';
+    $('name').textContent = name;
+
+    var ageH = (Date.now() / 1000 - last.t) / 3600;
+    var pill = $('pill');
+    pill.hidden = false;
+    pill.classList.toggle('stale', ageH > 24);
+    pill.textContent = ageH > 24 ? 'No recent fix' : (last.bsp >= 0.5 ? 'Under way' : 'Stopped');
+    $('updated').textContent = fmtTime(last.t) + ' · ' + ago(last.t);
+
+    var moving = last.bsp >= 0.5;
+    setValue('speed', num(last.bsp, 1), 'kn');
+    setValue('course', moving ? num(last.bearing, 0) + '°' : null, moving ? compass(last.bearing) : '');
+    var live = data.live || last;
+    var hasWind = typeof live.tws === 'number';
+    setValue('wind', hasWind ? num(live.tws, 1) : null, hasWind && typeof live.twd === 'number' ? 'kn ' + compass(live.twd) : 'kn');
+    setValue('gust', num(live.gust, 1), 'kn');
+    $('pos').textContent = fmtPos(last.p);
+
+    var total = 0, run24 = 0, cutoff = Date.now() / 1000 - 86400;
+    for (var i = 1; i < route.length; i++) {
+      var d = haversine(route[i - 1].p, route[i].p);
+      total += d;
+      if (route[i].t > cutoff) run24 += d;
+    }
+    setValue('total', Math.round(total / NM).toLocaleString('en-IE'), 'nm');
+    setValue('run24', (run24 / NM).toFixed(run24 / NM < 10 ? 1 : 0), 'nm');
+
+    trackLine.setLatLngs(route.map(function (pt) { return [pt.p.lat, pt.p.lon]; }));
+
+    if (!boatMarker) {
+      boatMarker = L.marker([last.p.lat, last.p.lon], { icon: boatIcon(0), zIndexOffset: 1000, keyboard: false }).addTo(map);
+    }
+    boatMarker.setLatLng([last.p.lat, last.p.lon]).setIcon(boatIcon(moving ? last.bearing : 0));
+    boatMarker.bindPopup(function () { return pointSummary(last); });
+
+    if (firstDraw) { firstDraw = false; showBoat(); }
+  }
+
+  function renderPosts(blog) {
+    var posts = (blog && blog.posts) || [];
+    var list = $('posts');
+    list.textContent = '';
+    postLayer.clearLayers();
+    if (!posts.length || !route.length) { $('log').hidden = true; return; }
+
+    posts.slice(0, 40).forEach(function (post) {
+      var sec = Date.parse(post.created_at) / 1000;
+      if (!isFinite(sec)) return;
+      var pt = route[indexAtTime(sec)];
+      var text = String(post.raw || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+
+      var dot = L.circleMarker([pt.p.lat, pt.p.lon], {
+        radius: 5, color: '#fff', weight: 2, fillColor: colour('--track'), fillOpacity: 1
+      }).addTo(postLayer);
+      dot.bindPopup(function () {
+        var box = document.createElement('div');
+        var head = document.createElement('div');
+        head.style.fontWeight = '600';
+        head.textContent = post.title || 'Log entry';
+        var when = document.createElement('div');
+        when.textContent = fmtTime(sec);
+        box.appendChild(head); box.appendChild(when);
+        if (text) { var body = document.createElement('div'); body.textContent = text; box.appendChild(body); }
+        return box;
+      });
+
+      var li = document.createElement('li');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      [['title', post.title || 'Log entry'], ['when', fmtTime(sec)], ['text', text]].forEach(function (part) {
+        if (!part[1]) return;
+        var div = document.createElement('div');
+        div.className = part[0];
+        div.textContent = part[1];
+        btn.appendChild(div);
+      });
+      btn.addEventListener('click', function () {
+        map.setView(dot.getLatLng(), Math.max(map.getZoom(), 10));
+        dot.openPopup();
+      });
+      li.appendChild(btn);
+      list.appendChild(li);
+    });
+    $('log').hidden = !list.children.length;
+  }
+
+  function showBoat() {
+    if (!route.length) return;
+    var last = route[route.length - 1];
+    map.setView([last.p.lat, last.p.lon], 8);
+  }
+  function showTrip() {
+    if (route.length) map.fitBounds(trackLine.getBounds(), { padding: [30, 30] });
+  }
+  $('btnBoat').addEventListener('click', showBoat);
+  $('btnTrip').addEventListener('click', showTrip);
+
+  trackLine.on('click', function (e) {
+    var best = 0, bestD = Infinity;
+    for (var i = 0; i < route.length; i++) {
+      var dLat = route[i].p.lat - e.latlng.lat;
+      var dLon = (route[i].p.lon - e.latlng.lng) * Math.cos(e.latlng.lat * Math.PI / 180);
+      var d = dLat * dLat + dLon * dLon;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    L.popup().setLatLng([route[best].p.lat, route[best].p.lon]).setContent(pointSummary(route[best])).openOn(map);
+  });
+
+  // ---------- data ----------
+  // Live PredictWind track first (the only CORS-open endpoint); fall back to the copy the
+  // deploy workflow mirrors into this site when that host is unreachable.
+  function loadTrack() {
+    return fetchJson(LIVE + 'data/' + BOAT + '.json', 12000).then(function (data) {
+      return { data: data, source: 'live' };
+    }).catch(function () {
+      return Promise.all([
+        fetchJson('data/' + BOAT + '.json'),
+        fetch('data/mirrored-at.txt').then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; })
+      ]).then(function (res) {
+        return { data: res[0], source: 'mirror', mirroredAt: parseInt(res[1], 10) };
+      });
+    });
+  }
+
+  var KNOWN_NAMES = { honuiti: 'Honu Iti' };
+
+  function refresh() {
+    return loadTrack().then(function (res) {
+      renderTrack(res.data, KNOWN_NAMES[BOAT] || BOAT);
+      var src = $('source');
+      src.textContent = '';
+      var label = res.source === 'live'
+        ? 'Live from PredictWind · checked ' + fmtTime(Date.now() / 1000).slice(-5)
+        : 'Mirrored copy' + (isFinite(res.mirroredAt) ? ' · synced ' + ago(res.mirroredAt) : '');
+      src.appendChild(document.createTextNode(label + ' · '));
+      var link = document.createElement('a');
+      link.href = 'https://www.predictwind.com/tracking/' + encodeURIComponent(BOAT);
+      link.target = '_blank'; link.rel = 'noopener';
+      link.textContent = 'original';
+      src.appendChild(link);
+      // The blog feed sends no CORS header, so only the mirrored copy is readable.
+      return fetchJson('data/' + BOAT + '-blog.json').then(renderPosts).catch(function () { renderPosts(null); });
+    }).catch(function (err) {
+      if (!route.length) $('name').textContent = 'Tracker unavailable';
+      $('source').textContent = 'Could not load the track (' + err.message + '). Retrying in 5 min.';
+    });
+  }
+
+  refresh();
+  setInterval(refresh, REFRESH_MS);
+})();
+</script>
+</body>
+</html>
