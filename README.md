@@ -1,10 +1,8 @@
 # Boat tracker
 
-Two ways to follow a PredictWind-tracked boat (default: Honu Iti):
-
-- `worker.js`: a Cloudflare Worker that returns a JSON feed (position, last
-  24 h progress, current weather) for a Power Automate flow to post to Teams.
-- `index.html`: a static map page for any static host.
+A Cloudflare Worker (`worker.js`) that returns a JSON feed for a
+PredictWind-tracked boat (default: Honu Iti): position, last 24 h progress and
+current weather. Built for a Power Automate flow that posts to Teams.
 
 ## JSON feed (`worker.js`)
 
@@ -83,17 +81,3 @@ Track JSON shape:
 
 `t` is Unix seconds (UTC), `bsp` is boat speed in knots, `bearing`/`twd` are
 degrees true. Wind values are assumed to be knots. The CDN caches for 60 s.
-
-## Static map page (`index.html`)
-
-Reads the live track from `cdn.predictwind.com` in the browser and falls back
-to the snapshot in `data/` if that host is blocked. Leaflet is vendored in
-`vendor/`, and a bundled coastline shows if OpenStreetMap tiles are blocked.
-The snapshot and the logbook posts in `data/` are no longer refreshed
-automatically.
-
-Local preview:
-
-```bash
-python3 -m http.server 8000
-```
