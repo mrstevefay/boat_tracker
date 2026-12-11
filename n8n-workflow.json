@@ -1,0 +1,284 @@
+{
+  "name": "Boat tracker: hourly log and Teams post",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "c60d02ea-7a02-4021-b187-b486f857761c",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://boat-feed.mrstevefay.workers.dev/",
+        "options": {}
+      },
+      "id": "559aeba1-2625-4dd7-8d5f-09e69265f06c",
+      "name": "Get feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e4cf180b-e494-42f5-bba9-3c1ab5707a70",
+              "name": "Logged at (UTC)",
+              "value": "={{ $json.generated_at }}",
+              "type": "string"
+            },
+            {
+              "id": "0ce48921-70ae-4ac8-b046-a22a087fa99f",
+              "name": "Fix time (UTC)",
+              "value": "={{ $json.position.time }}",
+              "type": "string"
+            },
+            {
+              "id": "9fa4b566-aefa-4467-8065-3f52e283382c",
+              "name": "Status",
+              "value": "={{ $json.position.status }}",
+              "type": "string"
+            },
+            {
+              "id": "21bbdb27-2155-4e70-bbab-9d7233ab26c8",
+              "name": "Latitude",
+              "value": "={{ $json.position.lat }}",
+              "type": "number"
+            },
+            {
+              "id": "3091a8d0-6dd8-40bd-84c4-cf2f05de21c4",
+              "name": "Longitude",
+              "value": "={{ $json.position.lon }}",
+              "type": "number"
+            },
+            {
+              "id": "19a20d38-c985-45e9-a413-59cb0f6d8925",
+              "name": "Position",
+              "value": "={{ $json.position.text }}",
+              "type": "string"
+            },
+            {
+              "id": "d91662aa-7f21-420a-b316-e894b45ede18",
+              "name": "Speed kn",
+              "value": "={{ $json.position.speed_kn }}",
+              "type": "number"
+            },
+            {
+              "id": "5f94b599-2f8d-4fff-9f5e-9af07eeed4fb",
+              "name": "Course deg",
+              "value": "={{ $json.position.course_deg }}",
+              "type": "number"
+            },
+            {
+              "id": "645e15d0-02e7-4c6e-8da8-66f5ead80f05",
+              "name": "24h distance nm",
+              "value": "={{ $json.progress_24h.distance_nm }}",
+              "type": "number"
+            },
+            {
+              "id": "1c3b3338-c1a5-41c4-9e21-7ef2998fd5f0",
+              "name": "24h made good nm",
+              "value": "={{ $json.progress_24h.made_good_nm }}",
+              "type": "number"
+            },
+            {
+              "id": "6b45a828-99a3-413b-a5f4-289bb974caef",
+              "name": "24h avg speed kn",
+              "value": "={{ $json.progress_24h.average_speed_kn }}",
+              "type": "number"
+            },
+            {
+              "id": "12951f7a-5570-4d49-bf69-93db2e193d18",
+              "name": "Trip distance nm",
+              "value": "={{ $json.trip_distance_nm }}",
+              "type": "number"
+            },
+            {
+              "id": "64e9f0e2-672b-440e-9c94-02febbd45019",
+              "name": "Conditions",
+              "value": "={{ $json.weather.conditions }}",
+              "type": "string"
+            },
+            {
+              "id": "43e467c4-fc58-4361-aa6f-5bebe8084049",
+              "name": "Wind kn",
+              "value": "={{ $json.weather.wind_kn }}",
+              "type": "number"
+            },
+            {
+              "id": "574e5e25-436a-4ce5-87c4-3745a49b919b",
+              "name": "Wind dir",
+              "value": "={{ $json.weather.wind_compass }}",
+              "type": "string"
+            },
+            {
+              "id": "f02d4975-2c85-4009-957a-bfcb37867315",
+              "name": "Gust kn",
+              "value": "={{ $json.weather.gust_kn }}",
+              "type": "number"
+            },
+            {
+              "id": "5414d1ec-b097-4274-9a2b-7ca5120eb03b",
+              "name": "Temp C",
+              "value": "={{ $json.weather.temperature_c }}",
+              "type": "number"
+            },
+            {
+              "id": "1b3725c7-01a5-42c9-8c3d-4bb514de6968",
+              "name": "Pressure hPa",
+              "value": "={{ $json.weather.pressure_hpa }}",
+              "type": "number"
+            },
+            {
+              "id": "ee6e3027-f333-474f-b316-a3119c30d8b8",
+              "name": "Wave height m",
+              "value": "={{ $json.weather.wave_height_m }}",
+              "type": "number"
+            },
+            {
+              "id": "9e9bd722-6c84-4ae5-96ba-c475b3ff4d35",
+              "name": "Sea temp C",
+              "value": "={{ $json.weather.sea_temperature_c }}",
+              "type": "number"
+            },
+            {
+              "id": "04184abf-16f7-44e8-b58c-cd27346260f7",
+              "name": "Map",
+              "value": "={{ $json.position.map_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4b3f0055-c9a4-43ae-9ff3-b48ff1bc1714",
+      "name": "Flatten for Excel",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "append",
+        "workbook": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "worksheet": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "dataMode": "autoMap",
+        "options": {}
+      },
+      "id": "5fe276ca-6ebf-48cb-b724-9815cf810145",
+      "name": "Append to BoatLog",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "chatMessage",
+        "operation": "create",
+        "chatId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "contentType": "html",
+        "message": "={{ $json.summary_html }}",
+        "options": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "9dc13736-3af6-428a-95a5-4246954de550",
+      "name": "Post to Teams chat",
+      "type": "n8n-nodes-base.microsoftTeams",
+      "typeVersion": 2,
+      "position": [
+        440,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Get feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get feed": {
+      "main": [
+        [
+          {
+            "node": "Flatten for Excel",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post to Teams chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten for Excel": {
+      "main": [
+        [
+          {
+            "node": "Append to BoatLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
