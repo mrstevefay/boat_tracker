@@ -16,13 +16,13 @@ const RSS_HOURS = 24;
 const RSS_MAX_HOURS = 72;
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     const boat = (url.searchParams.get('boat') || DEFAULT_BOAT).replace(/[^\w-]/g, '');
     try {
       if (/^\/(rss|feed)(\.xml)?\/?$/.test(url.pathname)) {
         const hours = Math.min(RSS_MAX_HOURS, Math.max(1, parseInt(url.searchParams.get('hours'), 10) || RSS_HOURS));
-        return respond(await buildRss(boat, hours, url), 200, 'application/rss+xml');
+        return respond(await buildRss(boat, hours, env && env.TEST_AT), 200, 'application/rss+xml');
       }
       return json(await buildFeed(boat), 200);
     } catch (err) {
@@ -138,23 +138,34 @@ function snapshot(track, at, weather) {
 
 // One item per whole hour, newest first. Each is a snapshot as of that hour,
 // so an item never changes once published.
-async function buildRss(boat, hours, url) {
+//
+// To test a flow's trigger without waiting for the hour, deploy with a TEST_AT
+// variable set to the current Unix time: one extra item stamped at that moment
+// is published, and drops out again after TEST_ITEM_HOURS.
+const TEST_ITEM_HOURS = 6;
+
+async function buildRss(boat, hours, testAt) {
   const track = await loadTrack(boat);
   const thisHour = Math.floor(Date.now() / 3600000) * 3600;
   const times = [];
   for (let k = 0; k < hours; k++) {
     if (indexAt(track.route, thisHour - k * 3600) >= 0) times.push(thisHour - k * 3600);
   }
+  const test = Number(testAt);
+  const nowSec = Date.now() / 1000;
+  const hasTest = test > nowSec - TEST_ITEM_HOURS * 3600 && test <= nowSec && indexAt(track.route, test) >= 0;
+  if (hasTest) times.unshift(test);
   const fixes = times.map((t) => track.route[indexAt(track.route, t)]);
   const weather = await hourlyWeather(fixes, times, hours);
 
   const items = times.map((t, i) => {
     const feed = snapshot(track, t, weather[i]);
+    const isTest = hasTest && i === 0;
     return (
       '<item>' +
-      `<title>${escapeHtml(`${feed.summary.split('\n')[0]} ${feed.position.text}`)}</title>` +
+      `<title>${escapeHtml(`${isTest ? '[TEST] ' : ''}${feed.summary.split('\n')[0]} ${feed.position.text}`)}</title>` +
       `<link>${escapeHtml(feed.position.map_url)}</link>` +
-      `<guid isPermaLink="false">${escapeHtml(`${boat}-${iso(t)}`)}</guid>` +
+      `<guid isPermaLink="false">${escapeHtml(`${boat}-${isTest ? 'test-' : ''}${iso(t)}`)}</guid>` +
       `<pubDate>${new Date(t * 1000).toUTCString()}</pubDate>` +
       `<description>${cdata(JSON.stringify(feed))}</description>` +
       '</item>'
