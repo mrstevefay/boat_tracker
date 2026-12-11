@@ -37,22 +37,38 @@ Computed fresh on every request, so it is always current. No cron, no storage.
   `source` says so.
 - `?boat=<name>` returns another PredictWind tracking name.
 
+### RSS (`/rss`)
+
+For environments where the Power Automate HTTP connector is blocked. One item
+per whole hour, newest first, for the last 24 hours (`?hours=1..72`).
+
+- `title`: status line and position.
+- `link`: map link for that position.
+- `description`: the JSON above, as it stood at that hour.
+- An item never changes once published. Its weather is Open-Meteo's hourly
+  value at the boat's position for that hour.
+
 ### Deploy
 
-1. Cloudflare dashboard → **Workers & Pages → Create → Worker** ("Hello World").
-2. **Edit code**, replace everything with the contents of `worker.js`, **Deploy**.
-3. The feed is at `https://<worker-name>.<account>.workers.dev/`.
+```bash
+curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/boat-feed" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  -F 'metadata={"main_module":"worker.js","compatibility_date":"2026-12-01"};type=application/json' \
+  -F 'worker.js=@worker.js;type=application/javascript+module'
+```
 
-### Power Automate
+Or paste `worker.js` into the Worker's **Edit code** view in the dashboard.
 
-1. Trigger: **Recurrence**, every 1 hour.
-2. **HTTP** (premium): GET the Worker URL.
-3. **Post message in a chat or channel**, message:
-   `body('HTTP')?['summary_html']`
+### Power Automate (RSS connector)
 
-Add **Parse JSON** after the HTTP step to use individual fields, or a
-**Condition** on `body('HTTP')?['position']?['status']` to skip posts while
-there is no recent fix.
+1. Trigger: **RSS → When a feed item is published**, feed URL
+   `https://<worker>.workers.dev/rss`.
+2. **Compose**, renamed `Feed`: `json(triggerOutputs()?['body/summary'])`
+3. Use fields as `outputs('Feed')?['position']?['lat']`, or post
+   `outputs('Feed')?['summary_html']` to Teams.
+
+To backfill, use **RSS → List all RSS feed items** on the same URL and loop
+over the items with the same `json(...)` expression on each item's `summary`.
 
 ## Where the data comes from
 
